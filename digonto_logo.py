@@ -263,7 +263,7 @@ def swatch_icon(pal, size=40):
     return QIcon(pm)
 
 
-def glyph_icon(draw, size=56, color="#1B1040"):
+def glyph_icon(draw, size=56, color="#F3EAF7"):
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)

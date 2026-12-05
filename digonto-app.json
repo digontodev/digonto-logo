@@ -1,12 +1,13 @@
 {
   "slug": "digonto-logo",
   "name": "Digonto Logo",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "comment": "Make a complete logo and brand: ideas, customizing, SVG/PNG/PDF/EPS/AI, favicon, social images and a brand guide",
   "entry": "digonto_logo.py",
   "files": [
     "digonto_logo.py",
     "digonto_ui.py",
+    "digonto_frame.py",
     "logokit",
     "assets",
     "requirements.txt",
