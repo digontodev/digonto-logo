@@ -8,7 +8,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QStyle, QStyledItemDelegate, QApplication, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -148,8 +148,9 @@ class LogoView(QWidget):
             m = min(r.width(), r.height()) * self.margin
             paint(sc, p, r.adjusted(m, m, -m, -m), export.source_rect(sc, 0.0))
         p.setClipping(False)
-        p.setPen(QPen(QColor("#DDD3E9"), 1))
-        p.drawRoundedRect(r, self.radius, self.radius)
+        if not isinstance(self, Card):
+            p.setPen(QPen(QColor("#DDD3E9"), 1))
+            p.drawRoundedRect(r, self.radius, self.radius)
 
 
 class FontPreviewDelegate(QStyledItemDelegate):
@@ -168,9 +169,11 @@ class FontPreviewDelegate(QStyledItemDelegate):
 
 
 class Card(LogoView):
-    def __init__(self, spec, on_open, on_fav, on_more, fav):
-        super().__init__(spec, margin=0.16)
-        self.setMinimumSize(250, 190)
+    def __init__(self, spec, on_open, on_fav, on_more, fav, on_select=None):
+        super().__init__(spec, margin=0.16, radius=16)
+        self.setMinimumSize(200, 160)
+        self.on_select = on_select
+        self.selected = False
         self.setCursor(Qt.PointingHandCursor)
         self.on_open, self.on_fav, self.on_more = on_open, on_fav, on_more
         self.hover = False
@@ -197,9 +200,14 @@ class Card(LogoView):
         p.setRenderHint(QPainter.Antialiasing)
         dark = palettes.luminance(compose.merged(self.spec)["colors"]["bg"]) < 0.4
         ink = QColor("#FFFFFF" if dark else "#5B5278")
+        if self.selected:                                   # prototype: amber outline around the chosen idea
+            p.setPen(QPen(QColor("#FFB347"), 3))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5), 16, 16)
         if self.hover:
-            p.setPen(QPen(QColor(G), 2.5))
-            p.drawRoundedRect(QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5), 10, 10)
+            if not self.selected:
+                p.setPen(QPen(QColor(255, 179, 71, 150), 2))
+                p.drawRoundedRect(QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5), 16, 16)
             p.setPen(ink)
             f = p.font()
             f.setPixelSize(12)
@@ -221,8 +229,13 @@ class Card(LogoView):
             self.update()
         elif self.hover and self.more_rect().contains(pt):
             self.on_more(self.spec)
+        elif self.on_select is not None:
+            self.on_select(self)
         else:
             self.on_open(self.spec)
+
+    def mouseDoubleClickEvent(self, e):
+        self.on_open(self.spec)
 
 
 class ColorBtn(QPushButton):
@@ -426,25 +439,42 @@ class BriefPage(QWidget):
 
 
 class IdeasPage(QWidget):
+    """prototype: YOUR BRAND (name, tagline, style) on the left, the ideas in the middle, CUSTOMIZE on the right"""
     FILTERS = [("all", "All"), ("icon", "Symbol"), ("split", "Two-tone"), ("mark", "Shapes"), ("monogram", "Initials"), ("abstract", "From name"), ("swap", "Icon in name"), ("wordmark", "Wordmark"),
                ("badge", "Badge"), ("frame", "Framed"), ("emblem", "Emblem"), ("stamp", "Stamp"), ("fav", "\u2665 Favorites")]
+    STYLE_ICONS = {"modern": "M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.2 16.2l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.2 7.8l2.8-2.8",
+                   "playful": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "classic": "M3 6h18v12H3z", "handmade": "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+                   "elegant": "M12 3c3 4 6 6 6 10a6 6 0 0 1-12 0c0-4 3-6 6-10z", "bold": "M6 4h8a4 4 0 0 1 0 8H6zM6 12h9a4 4 0 0 1 0 8H6z",
+                   "minimal": "M5 12h14"}
 
     def __init__(self, win):
         super().__init__()
         self.win = win
         self.specs, self.title_text, self.filter = [], "", "all"
-        v = QVBoxLayout(self)
-        v.setContentsMargins(24, 14, 24, 10)
+        self.variations = False
+        self.sel_spec = None
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(self._left())
+        mid = QWidget()
+        mid.setObjectName("dgDesk")
+        mid.setAttribute(Qt.WA_StyledBackground, True)
+        mid.setStyleSheet("/*dg-keep*/QWidget#dgDesk{background:#2A2440;}")
+        v = QVBoxLayout(mid)
+        v.setContentsMargins(22, 14, 22, 10)
         top = QHBoxLayout()
         self.title = QLabel("")
-        self.title.setStyleSheet("font-size:20px; font-weight:700; color:#1B1040;")
+        self.title.setStyleSheet("/*dg-keep*/font-size:15px; font-weight:700; color:#F3EAF7; background:transparent;")
         top.addWidget(self.title)
         top.addStretch()
-        w, self.fbtns = chips(self.FILTERS, "all", self.set_filter)
-        top.addWidget(w)
-        self.more = QPushButton("More ideas")
-        self.more.clicked.connect(win.more_ideas)
-        top.addWidget(self.more)
+        self.fcombo = QComboBox()
+        for k, t in self.FILTERS:
+            self.fcombo.addItem(t, k)
+        self.fcombo.setToolTip("Show only one kind of idea")
+        self.fcombo.currentIndexChanged.connect(lambda _i: self.set_filter(self.fcombo.currentData()))
+        top.addWidget(self.fcombo)
+        self.fbtns = {}                       # (old chips; the combo does it now)
         self.back_btn = QPushButton("← All ideas")
         self.back_btn.clicked.connect(win.back_to_ideas)
         self.back_btn.hide()
@@ -453,23 +483,194 @@ class IdeasPage(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
         self.host = QWidget()
+        self.host.setStyleSheet("/*dg-keep*/background:transparent;")
         self.grid = QGridLayout(self.host)
-        self.grid.setSpacing(14)
+        self.grid.setSpacing(18)
         self.grid.setAlignment(Qt.AlignTop)
         self.scroll.setWidget(self.host)
+        self.scroll.viewport().setAutoFillBackground(False)
         v.addWidget(self.scroll, 1)
-        self.hint = QLabel("Click an idea to customize it.  ♡ saves it to Favorites.  \"more\" shows other takes on the same idea.")
-        self.hint.setStyleSheet("color:#65596E; font-size:12px;")
+        self.hint = QLabel("")
+        self.hint.setStyleSheet("/*dg-keep*/color:#9C8FB5; font-size:12px; background:transparent;")
         v.addWidget(self.hint)
+        root.addWidget(mid, 1)
+        root.addWidget(self._right())
         self.cards = []
 
+    # ---- side panels
+    def _title(self, t):
+        l = QLabel(t)
+        l.setStyleSheet("/*dg-keep*/font-size:11px; font-weight:700; color:#BBA6CF; letter-spacing:1px; background:transparent;")
+        return l
+
+    def _icon(self, d, color="#F3EAF7"):
+        fr = getattr(ui, "_dg_frame", None)
+        return fr.stroke_icon(d, 14, color, 2.0) if fr is not None else QIcon()
+
+    def _row_btn(self, text, d):
+        b = QPushButton("  " + text)
+        b.setIcon(self._icon(d))
+        b.setIconSize(QSize(14, 14))
+        b.setCheckable(True)
+        b.setCursor(Qt.PointingHandCursor)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setStyleSheet("/*dg-keep*/QPushButton{text-align:left; border:none; border-radius:8px; background:transparent; padding:8px 10px;"
+                        " color:#F3EAF7; font-size:13px; min-height:18px;} QPushButton:hover{background:rgba(255,255,255,0.06);}"
+                        " QPushButton:checked{background:rgba(255,179,71,0.16); color:#FFD08A;}")
+        return b
+
+    def _left(self):
+        w = QWidget()
+        w.setObjectName("dgL")
+        w.setFixedWidth(270)
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        w.setStyleSheet("/*dg-keep*/QWidget#dgL{background:transparent; border-right:1px solid rgba(255,255,255,0.10);}")
+        v = QVBoxLayout(w)
+        v.setContentsMargins(14, 14, 14, 14)
+        v.setSpacing(8)
+        v.addWidget(self._title("YOUR BRAND"))
+        self.b_name = QLineEdit()
+        self.b_name.setPlaceholderText("Business name")
+        self.b_tag = QLineEdit()
+        self.b_tag.setPlaceholderText("Tagline (optional)")
+        for e in (self.b_name, self.b_tag):
+            e.setMinimumHeight(38)
+            e.editingFinished.connect(self._brand_edited)
+            v.addWidget(e)
+        v.addSpacing(4)
+        v.addWidget(self._title("STYLE"))
+        self.style_rows = {}
+        for k, st in ideas.STYLES.items():
+            b = self._row_btn(st["label"], self.STYLE_ICONS.get(k, "M5 12h14"))
+            b.setToolTip("Ideas in this style (pick one or more)")
+            b.clicked.connect(self._styles_changed)
+            v.addWidget(b)
+            self.style_rows[k] = b
+        v.addStretch(1)
+        edit = QPushButton("Edit the brief …")
+        edit.setToolTip("Description, kind of business and colours (step 1)")
+        edit.setStyleSheet("/*dg-keep*/QPushButton{border:none; background:transparent; color:#BBA6CF; text-align:left; padding:4px 0;}"
+                           " QPushButton:hover{color:#FFD08A;}")
+        edit.clicked.connect(lambda: self.win.goto(0))
+        v.addWidget(edit)
+        self.more = QPushButton("  More ideas")
+        self.more.setIcon(self._icon("M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5", "#FFD08A"))
+        self.more.setIconSize(QSize(14, 14))
+        self.more.setFixedHeight(34)
+        self.more.setCursor(Qt.PointingHandCursor)
+        self.more.setStyleSheet("/*dg-keep*/QPushButton{text-align:left; padding:0 12px; border:1px solid #FFB347; border-radius:8px;"
+                                " background:rgba(255,179,71,0.16); color:#FFD08A; font-weight:600; min-height:32px;}"
+                                " QPushButton:hover{background:rgba(255,179,71,0.24);}")
+        self.more.clicked.connect(self.win.more_ideas)
+        v.addWidget(self.more)
+        return w
+
+    def _right(self):
+        w = QWidget()
+        w.setObjectName("dgR")
+        w.setFixedWidth(250)
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        w.setStyleSheet("/*dg-keep*/QWidget#dgR{background:transparent; border-left:1px solid rgba(255,255,255,0.10);}")
+        v = QVBoxLayout(w)
+        v.setContentsMargins(14, 14, 14, 14)
+        v.setSpacing(6)
+        v.addWidget(self._title("CUSTOMIZE"))
+        self.c_font = self._row_btn("Font", "M5 5h14M12 5v14")
+        self.c_cols = self._row_btn("Colors", "M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z")
+        self.c_lay = self._row_btn("Layout", "M12 2l10 5-10 5L2 7zM2 17l10 5 10-5M2 12l10 5 10-5")
+        self.c_sym = self._row_btn("Symbol", "M12 3l8 4.5v9L12 21l-8-4.5v-9z")
+        for b, tab in ((self.c_font, "Fonts"), (self.c_cols, "Colors"), (self.c_lay, "Layout"), (self.c_sym, "Symbol")):
+            b.setCheckable(False)
+            b.clicked.connect(lambda _=False, tab=tab: self._customize(tab))
+            v.addWidget(b)
+        self.c_open = QPushButton("Customize this idea  →")
+        self.c_open.setObjectName("dgPrimaryLike")
+        self.c_open.setCursor(Qt.PointingHandCursor)
+        self.c_open.setStyleSheet("/*dg-keep*/QPushButton{border:1px solid rgba(255,255,255,0.18); border-radius:8px; background:transparent;"
+                                  " color:#F3EAF7; padding:7px 10px; font-weight:600;} QPushButton:hover{background:rgba(255,255,255,0.08);}")
+        self.c_open.clicked.connect(lambda: self._customize(None))
+        v.addWidget(self.c_open)
+        v.addSpacing(10)
+        v.addWidget(self._title("YOU GET"))
+        for t in ("SVG, PNG, PDF, EPS, AI", "Favicon set", "Social media images", "Brand guide PDF"):
+            l = QLabel(t)
+            l.setStyleSheet("/*dg-keep*/color:#F3EAF7; font-size:13px; background:transparent;")
+            row = QHBoxLayout()
+            ic = QLabel()
+            ic.setPixmap(self._icon("M5 12l5 5L20 7", "#5FD18A").pixmap(14, 14))
+            ic.setStyleSheet("/*dg-keep*/background:transparent;")
+            row.addWidget(ic)
+            row.addWidget(l, 1)
+            v.addLayout(row)
+        v.addStretch(1)
+        return w
+
+    def sync_brand(self):
+        bp = self.win.brief_page
+        self.b_name.setText(bp.name.text())
+        self.b_tag.setText(bp.tag.text())
+        for k, b in self.style_rows.items():
+            b.setChecked(bp.style_btns[k].isChecked())
+
+    def _brand_edited(self):
+        bp = self.win.brief_page
+        if self.b_name.text().strip() and (self.b_name.text() != bp.name.text() or self.b_tag.text() != bp.tag.text()):
+            bp.name.setText(self.b_name.text())
+            bp.tag.setText(self.b_tag.text())
+            self.win.make_ideas(bp.brief())
+
+    def _styles_changed(self):
+        bp = self.win.brief_page
+        for k, b in self.style_rows.items():
+            bp.style_btns[k].setChecked(b.isChecked())
+        if bp.name.text().strip():
+            self.win.make_ideas(bp.brief())
+
+    def _select(self, card):
+        for c in self.cards:
+            c.selected = c is card
+            c.update()
+        self.sel_spec = card.spec
+        self._update_custom()
+
+    def _update_custom(self):
+        s = self.sel_spec
+        on = s is not None
+        for b in (self.c_font, self.c_cols, self.c_lay, self.c_sym, self.c_open):
+            b.setEnabled(on)
+        if not on:
+            self.c_font.setText("  Font"); self.c_cols.setText("  Colors"); self.c_lay.setText("  Layout"); self.c_sym.setText("  Symbol")
+            return
+        m = compose.merged(s)
+        fid = m.get("font", {}).get("id", "")
+        fname = textkit.BY_ID.get(fid, {}).get("name") or textkit.family(fid)
+        pal = palettes.BY_ID.get(m.get("palette"), {}).get("name", "your colours")
+        lay = {"stacked": "icon above", "side": "icon left", "inline": "icon left", "badge": "badge"}.get(m.get("layout"), str(m.get("layout", "")))
+        self.c_font.setText(f"  Font: {fname}{' Bold' if m.get('font', {}).get('bold') else ''}")
+        self.c_cols.setText(f"  Colors: {pal}")
+        self.c_lay.setText(f"  Layout: {lay}")
+        self.c_sym.setText(f"  Symbol: {m.get('kind', '')}")
+
+    def _customize(self, tab):
+        if self.sel_spec is None:
+            return
+        self.win.open_editor(self.sel_spec)
+        if tab:
+            ed = self.win.editor
+            for i in range(ed.tabs.count()):
+                if ed.tabs.tabText(i) == tab:
+                    ed.tabs.setCurrentIndex(i)
+
+    # ---- the ideas
     def show_specs(self, specs, title, variations=False):
         self.specs = specs
         self.variations = variations
         self.title.setText(title)
         self.back_btn.setVisible(variations)
         self.more.setVisible(not variations)
+        self.sync_brand()
         self.rebuild()
 
     def set_filter(self, k):
@@ -491,22 +692,37 @@ class IdeasPage(QWidget):
             c.deleteLater()
         self.cards = []
         favkeys = {json.dumps(f, sort_keys=True, default=str) for f in self.win.favs}
-        cols = max(1, (self.width() - 70) // 290)
+        cols = self._ncols()
+        keep = json.dumps(self.sel_spec, sort_keys=True, default=str) if self.sel_spec is not None else None
+        found = None
         for i, s in enumerate(self.visible_specs()):
-            c = Card(s, self.win.open_editor, self.win.toggle_fav, self.win.show_variations, json.dumps(s, sort_keys=True, default=str) in favkeys)
+            key = json.dumps(s, sort_keys=True, default=str)
+            c = Card(s, self.win.open_editor, self.win.toggle_fav, self.win.show_variations, key in favkeys, self._select)
+            c.setFixedHeight(190)
+            if key == keep:
+                found = c
             self.cards.append(c)
             self.grid.addWidget(c, i // cols, i % cols)
         for k in range(cols):
             self.grid.setColumnStretch(k, 1)
-        if not self.cards:
-            self.hint.setText("Nothing here yet. Press the ♡ on an idea to save it.")
+        if found is None and self.cards:
+            found = self.cards[0]
+        if found is not None:
+            self._select(found)
         else:
-            self.hint.setText("Click an idea to customize it.  ♡ saves it to Favorites.  \"more\" shows other takes on the same idea.")
+            self.sel_spec = None
+            self._update_custom()
+        self.hint.setText("Nothing here yet. Press the ♡ on an idea to save it." if not self.cards else
+                          "Click an idea to choose it, double-click to customize.  ♡ saves it to Favorites.  \"more\" shows other takes on it.")
         self._cols = cols
+
+    def _ncols(self):
+        w = self.width() - 270 - 250 - 60          # the two side panels and the margins
+        return min(4, max(1, w // 215)) if self.width() > 600 else 3
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        cols = max(1, (self.width() - 70) // 290)
+        cols = self._ncols()
         if getattr(self, "_cols", cols) != cols and self.cards:
             QTimer.singleShot(0, self.rebuild)
 
@@ -1504,7 +1720,9 @@ class Main(QMainWindow):
         self.setWindowIcon(self.icon)
         ui.fit_window(self, 1320, 860)
         self.setMinimumSize(640, 440)
-        self.setStyleSheet(QSS)
+        self.setStyleSheet(QSS + "\nQPushButton[primary=\"true\"]{background:qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FF6F8E, stop:1 #FFB05A);"
+                           " color:#2A1241; border:1px solid #FF6F8E; font-weight:600;}"
+                           " QPushButton[primary=\"true\"]:hover{background:qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FF86A1, stop:1 #FFC273);}")
         self.favs, self.ideas_all, self.seed, self.brief = [], [], 0, {}
         self.project_path, self.dirty = None, False
         self.build_menu()
@@ -1533,12 +1751,13 @@ class Main(QMainWindow):
         self.rail = ui.Rail(
             [("new", "new", "New logo (Ctrl+N)", self.start_new),
              ("open", "open", "Open project (Ctrl+O)", self.open_dialog),
-             ("save", "save", "Save project (Ctrl+S)", self.save_project),
-             ("export", "export", "Export the logo and brand kit (Ctrl+E)", self.go_export),
-             None,
-             ("ideas", "wand", "Ideas (step 2)", lambda: self.goto(1)),
-             ("customize", "pen", "Customize (step 3)", lambda: self.goto(2))],
+             ("undo", "undo", "Undo (Ctrl+Z)", lambda: self.editor.do_undo()),
+             ("ideas", "wand", "Ideas", lambda: self.goto(1)),
+             ("customize", "pen", "Customize", lambda: self.goto(2)),
+             ("export", "export", "Export the logo and brand kit (Ctrl+E)", self.go_export)],
             [("settings", "settings", "Settings and help", self.rail_settings)])
+        if "export" in self.rail.buttons:
+            self.rail.buttons["export"].setText("  Export brand kit")
         body = QWidget()
         bh = QHBoxLayout(body)
         bh.setContentsMargins(0, 0, 0, 0)
@@ -1586,18 +1805,22 @@ class Main(QMainWindow):
     def rail_settings(self):
         from PySide6.QtWidgets import QMenu
         m = QMenu(self)
+        m.addAction("Save project", self.save_project)
         m.addAction("Save project as …", lambda: self.save_project(as_new=True))
+        m.addSeparator()
+        for i, n in enumerate(("1  Brief", "2  Ideas", "3  Customize", "4  Export")):
+            m.addAction(n, lambda i=i: self.goto(i))
         m.addSeparator()
         m.addAction("About Digonto Logo", self.about)
         b = self.rail.button("settings")
-        m.exec(b.mapToGlobal(b.rect().topRight()))
+        m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -4))
 
     # ---- navigation
     def show_start(self):
         self.start.refresh()
         self.outer.setCurrentIndex(0)
         self.steps_bar.hide()
-        self.rail.set_enabled(["save", "export", "ideas", "customize"], False)
+        self.rail.set_enabled(["undo", "export", "ideas", "customize"], False)
 
     def start_new(self):
         self.new()
@@ -1623,8 +1846,8 @@ class Main(QMainWindow):
     def goto(self, i):
         if hasattr(self, "outer"):
             self.outer.setCurrentIndex(1)
-            self.steps_bar.show()
-            self.rail.set_enabled(["save", "export", "ideas", "customize"], True)
+            self.steps_bar.hide()          # prototype: no step tabs (the gear menu and the panels move between the steps)
+            self.rail.set_enabled(["undo", "export", "ideas", "customize"], True)
         if i >= 2 and not self.editor_ready():
             QMessageBox.information(self, APP_NAME, "Pick an idea first (step 2).")
             i = 1 if self.ideas_all else 0
@@ -1636,6 +1859,10 @@ class Main(QMainWindow):
         self.stack.setCurrentIndex(i)
         for k, b in enumerate(self.steps):
             b.setChecked(k == i)
+        fr = getattr(self, "_dg_frame", None)
+        if fr is not None:
+            nm = (self.brief_page.name.text().strip() or (self.editor.spec.get("name") if self.editor_ready() else "")) or "New logo"
+            fr.set_subtitle("· " + nm)
         if i == 3:
             self.export_page.refresh()
         if i == 2:
@@ -1649,8 +1876,9 @@ class Main(QMainWindow):
         self.seed = 0
         self.ideas_all = ideas.generate(brief, 30, 0)
         self.ideas_page.filter = "all"
-        for k, b in self.ideas_page.fbtns.items():
-            b.setChecked(k == "all")
+        self.ideas_page.fcombo.blockSignals(True)
+        self.ideas_page.fcombo.setCurrentIndex(0)
+        self.ideas_page.fcombo.blockSignals(False)
         self.ideas_page.show_specs(self.ideas_all, f"Ideas for {brief['name']}")
         self.goto(1)
 
