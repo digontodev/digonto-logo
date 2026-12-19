@@ -1,4 +1,4 @@
-# Digonto Logo - only these two libraries. Exact versions + SHA-256 fingerprints; pip refuses any other file.
+# Digonto Sync - only these libraries. Exact versions + SHA-256 fingerprints; pip refuses any other file.
 # pip install --require-hashes --only-binary=:all: -r requirements.txt
 
 PySide6-Essentials==6.10.3 \

@@ -1,7 +1,7 @@
 """Digonto standalone launcher.
 
 One frozen Python + Qt runtime that can start any Digonto program shipped inside it:
-    digonto --app digonto-qr [files...]     start one program
+    digonto --app digonto-sync [files...]     start one program
     digonto some_script.py [args...]        run a helper script of a program (DTFRIP keep-alive)
     digonto [files...]                      start the default program of this package
 The programs are kept as normal source folders in  <bundle>/apps/<slug>/  so they find their own files.

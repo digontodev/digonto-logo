@@ -1,38 +1,21 @@
-# Digonto Logo
+# Digonto Sync
 
-Make a complete logo and brand: ideas, customizing, SVG/PNG/PDF/EPS/AI, favicon, social images and a brand guide
+Your files on all your computers – kept on **your own home server**, not in someone else's cloud.
 
-This program is also inside [Digonto Studio](https://github.com/digontodev/digonto-studio), the download with every Digonto program.
+One folder, **DigontoSync**, stays the same on this computer and the Digonto home server, and through the server on all
+your other computers. At home it syncs over the home network, away over **Digonto VPN**.
 
-Part of the **Digonto** programs - [digonto.dev](https://digonto.dev). Works completely offline: no account, no internet, no tracking.
+- Set up in one step: the app takes the server's certificate and Sync settings, starts the sync engine in the
+  background (also after restarts) and connects the folder. Then press **Approve** once in the server's Sync panel.
+- Status at a glance: up to date / syncing x % / waiting for the server, files and size, home or VPN connection.
+- Latest changes (double-click opens the file), pause / resume, sync now.
+- Private mode: no public discovery or relays, no usage reports.
 
-## Download
-
-Get the newest version from the **[Releases page](https://github.com/digontodev/digonto-logo/releases/latest)**:
-
-| System | File |
+| System | Sync engine |
 |---|---|
-| Windows 10 / 11 (64-bit) | `digonto-logo-windows.exe` |
-| macOS 13 or newer, Apple chip (M1 and newer) | `digonto-logo-macos-mchip.dmg` |
-| macOS 13 or newer, Intel | `digonto-logo-macos-intel.dmg` |
-| Ubuntu 24.04+ / Debian 13+ (64-bit) | `digonto-logo-linux.deb` |
+| DigontoOS / Debian / Ubuntu | the Debian package `syncthing` (installed with the app) |
+| Windows 10/11, macOS 13+ | the official Syncthing release, downloaded once and checked with its SHA-256 list |
 
-- **Windows:** run the setup file. Windows may show "Windows protected your PC": click *More info* > *Run anyway* (the program is not signed yet).
-- **macOS:** open the .dmg and drag the program into Applications, then open it. The first time, macOS says it cannot verify the program (it is not signed with an Apple developer account yet): open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**, then open the program again. This is needed only once.
-- **Ubuntu / Debian:** `sudo apt install ./digonto-logo-linux.deb`
+Computers set up earlier with `curl http://SERVER/sync | bash` use the same folders and settings – the app takes them over.
 
-## Build it yourself
-
-The installers are made by GitHub Actions (`.github/workflows/release.yml`) on Linux, macOS and Windows.
-To build on your own computer: install the libraries in `requirements.txt` and PyInstaller, then run
-`python packaging/build.py --root .. --apps digonto-logo`.
-
-To run from source: `pip install --require-hashes -r requirements.txt` then `python digonto_logo.py`.
-
-## Licence
-
-GNU Affero General Public License v3.0 or later - see [LICENSE](LICENSE). Copyright (C) Digonto.
-
-## Contributing
-
-Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md); every commit needs a DCO sign-off (`git commit -s`).
+Part of the [Digonto](https://digonto.dev) programs – free and open source (AGPL-3.0-or-later). Sync engine: [Syncthing](https://syncthing.net) (MPL-2.0).

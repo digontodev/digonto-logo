@@ -1,6 +1,6 @@
-# Contributing to Digonto Logo
+# Contributing to Digonto Sync
 
-Thank you for helping! Digonto Logo is part of the [Digonto](https://digonto.dev) programs: free, open source (AGPL-3.0) and fully offline.
+Thank you for helping! Digonto Sync is part of the [Digonto](https://digonto.dev) programs: free, open source (AGPL-3.0) and fully offline.
 
 ## Ground rules
 
@@ -16,7 +16,7 @@ Thank you for helping! Digonto Logo is part of the [Digonto](https://digonto.dev
 python3 -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install --require-hashes -r requirements.txt
-python digonto_logo.py
+python digonto_sync.py
 ```
 
 ## Reporting bugs and ideas
