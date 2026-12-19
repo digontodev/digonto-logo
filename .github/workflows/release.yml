@@ -67,7 +67,7 @@ jobs:
       - name: Fixed names (stable download links for digonto.dev)
         shell: bash
         run: |
-          N="${{ github.event.repository.name }}"
+          N=$(python -c "import json;print(json.load(open('src/digonto-sync/digonto-app.json'))['slug'])")
           for f in dist/*; do
             case "$f" in
               *.exe) if [ "$RUNNER_ARCH" = "ARM64" ]; then mv "$f" "dist/$N-windows-arm64.exe"; else mv "$f" "dist/$N-windows.exe"; fi ;;
