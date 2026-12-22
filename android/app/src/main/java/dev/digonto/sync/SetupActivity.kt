@@ -7,7 +7,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** First screen: enter the home server address, the same join as the desktop app. */
 class SetupActivity : AppCompatActivity() {
@@ -39,7 +41,7 @@ class SetupActivity : AppCompatActivity() {
                 try {
                     val join = SyncEngine.joinInfo(server, this@SetupActivity)
                     SyncEngine.configure(join, this@SetupActivity)
-                    EngineStarter.start(this@SetupActivity)
+                    withContext(Dispatchers.IO) { EngineStarter.start(this@SetupActivity) }
                     startActivity(Intent(this@SetupActivity, MainActivity::class.java))
                     finish()
                 } catch (e: Exception) {

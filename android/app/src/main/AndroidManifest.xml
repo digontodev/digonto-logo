@@ -26,6 +26,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SetupActivity"
+            android:theme="@style/Theme.DigontoSync"
+            android:exported="false" />
+
         <service
             android:name=".SyncService"
             android:exported="false"

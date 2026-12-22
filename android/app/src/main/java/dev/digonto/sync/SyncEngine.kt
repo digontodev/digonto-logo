@@ -193,7 +193,7 @@ object SyncEngine {
     fun running(context: Context): Boolean = try {
         api("GET", "/rest/system/ping", timeoutSec = 2, key = apiKey(context, false))
         true
-    } catch (e: EngineError) {
+    } catch (e: Exception) {          // not answering yet (or any network error): not running
         false
     }
 
