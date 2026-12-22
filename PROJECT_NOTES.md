@@ -1,6 +1,11 @@
 # PROJECT NOTES – Digonto Sync
 
 ## Status
+- **2.2.0 (22 Dec 2026)** – public hub: `hub/digonto_sync_hub.py` (engine + own CA + panel :8090 + join on :8091,
+  first-run admin account with a setup code), installers for Linux (python + apt syncthing, systemd), macOS (one
+  program + official Syncthing, LaunchAgent) and Windows (one program + official Syncthing, task at sign-in,
+  firewall). Tested here: setup, join, approval, files both ways; packed program starts. Clients also take the
+  certificate from :8091.
 - **2.1.0 (22 Dec 2026)** – ONE repo: the Android app moved in from digonto-sync-mobile (`android/`). One Release run builds
   Linux (x64 + ARM .deb), Windows (x64 + ARM .exe), macOS (Apple chip + Intel .dmg) and the Android APK
   (`digonto-sync-android.apk`, Syncthing linux-arm64 bundled as libsyncthing.so, checked by SHA-256).
