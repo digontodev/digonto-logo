@@ -117,7 +117,7 @@ def join_info(server):
     for h in hosts:
         h = h.strip()
         if not re.fullmatch(r"[A-Za-z0-9.\-]+", h or "-"):
-            raise SyncError("Server address: an IP address like 192.168.2.100")
+            raise SyncError("Server address: an IP address like 192.168.1.10")
         try:
             ca = fetch(f"http://{h}/digonto-ca.crt", timeout=4)
             if b"BEGIN CERTIFICATE" not in ca:
@@ -172,7 +172,9 @@ def download_engine(progress=lambda t: None):
         raise SyncError("On Linux install it with: sudo apt install syncthing")
     progress("Looking for the newest sync engine …")
     rel = json.loads(fetch("https://api.github.com/repos/syncthing/syncthing/releases/latest", timeout=20))
-    arch = "arm64" if (os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64") else "amd64"
+    import platform                # Windows on ARM: the ARM engine (also when this program runs emulated)
+    m = (os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE") or platform.machine())
+    arch = "arm64" if m.upper() in ("ARM64", "AARCH64") or platform.machine().upper() in ("ARM64", "AARCH64") else "amd64"
     want = "macos-universal" if MAC else f"windows-{arch}"
     zipa = next((a for a in rel["assets"] if want in a["name"] and a["name"].endswith(".zip")), None)
     sums = next((a for a in rel["assets"] if a["name"] == "sha256sum.txt.asc"), None)
