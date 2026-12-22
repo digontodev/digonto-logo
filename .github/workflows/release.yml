@@ -198,3 +198,9 @@ jobs:
             - Windows: download `install.cmd` and double-click it
             Then open the panel it shows, make your admin account with the setup code, and approve each device.
           files: dist/*
+
+  tidy:
+    needs: release
+    uses: ./.github/workflows/tidy.yml
+    permissions:
+      contents: write
