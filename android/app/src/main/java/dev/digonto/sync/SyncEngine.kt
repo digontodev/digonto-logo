@@ -141,9 +141,10 @@ object SyncEngine {
         val hosts = if (server.isBlank()) listOf("192.168.2.100", "10.8.0.10") else listOf(server.trim())
         var last: Exception? = null
         for (h in hosts) {
-            if (!hostPattern.matches(h)) throw EngineError("Server address: an IP address like 192.168.2.100")
+            if (!hostPattern.matches(h)) throw EngineError("Hub address: an IP address like 192.168.1.10")
             try {
-                val ca = fetch("http://$h/digonto-ca.crt", 4)
+                // a Digonto home server gives its certificate on port 80, a Digonto Sync hub on 8091
+                val ca = try { fetch("http://$h/digonto-ca.crt", 4) } catch (e: Exception) { fetch("http://$h:8091/digonto-ca.crt", 4) }
                 if (String(ca).contains("BEGIN CERTIFICATE").not()) throw EngineError("no certificate")
                 val caFile = context.filesDir.resolve("digonto-ca.crt").also { it.writeBytes(ca) }
                 val script = String(fetchHttpsCa("https://$h:8090/get/client.sh", caFile))

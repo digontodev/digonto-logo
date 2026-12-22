@@ -24,6 +24,6 @@ Part of the [Digonto](https://digonto.dev) programs – free and open source (AG
 ## What is in this repo
 - the desktop app (Linux, Windows, macOS – Intel/AMD and ARM): `digonto_sync.py`, `synckit/`
 - the Android app: `android/` (Kotlin; the Syncthing engine is added by the release workflow)
-- coming: `hub/` – install your own Digonto Sync hub on a Linux, Windows or Mac computer
+- `hub/` – your own Digonto Sync hub on a Linux, Windows or Mac computer: see [hub/README.md](hub/README.md)
 
 The sync engine is [Syncthing](https://syncthing.net) (MPL-2.0).

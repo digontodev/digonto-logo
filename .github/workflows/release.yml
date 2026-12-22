@@ -76,6 +76,26 @@ jobs:
             esac
           done
           ls -la dist
+      - name: Sync hub as one program (for the Mac and Windows hub installers)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          python -m pip install --require-hashes -r src/digonto-sync/hub/requirements-hub.txt
+          H="$GITHUB_WORKSPACE/src/digonto-sync/hub"
+          SEP=":"; NC=""; if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; NC="--noconsole"; fi
+          pyinstaller --noconfirm --onedir $NC --name digonto-sync-hub --distpath "$RUNNER_TEMP/hubdist" \
+            --workpath "$RUNNER_TEMP/hubbuild" --specpath "$RUNNER_TEMP" --paths "$H" --hidden-import hubpanel \
+            --add-data "$H/hubpanel.py${SEP}." --add-data "$H/client.sh${SEP}." --add-data "$H/logo.svg${SEP}." \
+            "$H/digonto_sync_hub.py"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            "$RUNNER_TEMP/hubdist/digonto-sync-hub/digonto-sync-hub" --version
+            A=$([ "$RUNNER_ARCH" = "ARM64" ] && echo arm64 || echo x86_64); Z="digonto-sync-hub-macos-$A.zip"
+          else
+            A=$([ "$RUNNER_ARCH" = "ARM64" ] && echo arm64 || echo x64); Z="digonto-sync-hub-windows-$A.zip"
+          fi
+          (cd "$RUNNER_TEMP/hubdist" && python -m zipfile -c "$GITHUB_WORKSPACE/dist/$Z" digonto-sync-hub)
+          python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()+'  '+sys.argv[2])" "dist/$Z" "$Z" > "dist/$Z.sha256"
+          ls -la dist
       - uses: actions/upload-artifact@v5
         with:
           name: digonto-sync-${{ matrix.os }}
@@ -148,6 +168,16 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Sync hub for Linux + the hub installers
+        shell: bash
+        run: |
+          mkdir -p dist/hubpkg/digonto-sync-hub
+          cp hub/digonto_sync_hub.py hub/hubpanel.py hub/client.sh hub/logo.svg hub/README.md dist/hubpkg/digonto-sync-hub/
+          tar -C dist/hubpkg -czf dist/digonto-sync-hub.tar.gz digonto-sync-hub
+          rm -rf dist/hubpkg
+          (cd dist && sha256sum digonto-sync-hub.tar.gz > digonto-sync-hub.tar.gz.sha256)
+          cp hub/install.sh hub/install-mac.sh hub/install.ps1 hub/install.cmd dist/
+          bash -n dist/install.sh && bash -n dist/install-mac.sh
       - name: Put the installers on the Releases page
         uses: softprops/action-gh-release@v2
         with:
@@ -161,4 +191,10 @@ jobs:
               First start: System Settings > Privacy & Security > Open Anyway (not signed by Apple yet).
             - Ubuntu 24.04+ / Debian 13+: `-linux.deb` (Intel/AMD), `-linux-arm64.deb` (ARM)
             - Android 8 or newer (64-bit ARM phones): `digonto-sync-android.apk` - allow "Install unknown apps" once
+
+            **Your own Digonto Sync hub** (the server your devices sync with, on any computer at home):
+            - Linux (Debian/Ubuntu): `curl -fsSL https://github.com/digontodev/digonto-sync/releases/latest/download/install.sh | sudo bash`
+            - macOS: `curl -fsSL https://github.com/digontodev/digonto-sync/releases/latest/download/install-mac.sh | bash`
+            - Windows: download `install.cmd` and double-click it
+            Then open the panel it shows, make your admin account with the setup code, and approve each device.
           files: dist/*

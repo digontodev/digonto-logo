@@ -119,7 +119,14 @@ def join_info(server):
         if not re.fullmatch(r"[A-Za-z0-9.\-]+", h or "-"):
             raise SyncError("Server address: an IP address like 192.168.1.10")
         try:
-            ca = fetch(f"http://{h}/digonto-ca.crt", timeout=4)
+            ca = b""
+            for u in (f"http://{h}/digonto-ca.crt", f"http://{h}:8091/digonto-ca.crt"):   # home server / Sync hub
+                try:
+                    ca = fetch(u, timeout=4)
+                except (OSError, urllib.error.URLError):
+                    continue
+                if b"BEGIN CERTIFICATE" in ca:
+                    break
             if b"BEGIN CERTIFICATE" not in ca:
                 raise SyncError("no certificate")
             with open(p("digonto-ca.crt"), "wb") as f:
