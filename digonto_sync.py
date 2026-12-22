@@ -157,7 +157,7 @@ class Main(QMainWindow):
         form = QFormLayout()
         form.setVerticalSpacing(10)
         s = core.settings()
-        self.f_server = QLineEdit(s.get("server", ""), placeholderText="empty = find it (192.168.2.100 at home, 10.8.0.10 on the VPN)")
+        self.f_server = QLineEdit(s.get("server", ""), placeholderText="address of your Digonto Sync hub, e.g. 192.168.1.10")
         self.f_folder = QLineEdit(s.get("folder", ""))
         pick = QPushButton("Choose …", objectName="dgPlain")
         pick.clicked.connect(self.pick_folder)

@@ -19,3 +19,11 @@ your other computers. At home it syncs over the home network, away over **Digont
 Computers set up earlier with `curl http://SERVER/sync | bash` use the same folders and settings – the app takes them over.
 
 Part of the [Digonto](https://digonto.dev) programs – free and open source (AGPL-3.0-or-later). Sync engine: [Syncthing](https://syncthing.net) (MPL-2.0).
+
+
+## What is in this repo
+- the desktop app (Linux, Windows, macOS – Intel/AMD and ARM): `digonto_sync.py`, `synckit/`
+- the Android app: `android/` (Kotlin; the Syncthing engine is added by the release workflow)
+- coming: `hub/` – install your own Digonto Sync hub on a Linux, Windows or Mac computer
+
+The sync engine is [Syncthing](https://syncthing.net) (MPL-2.0).

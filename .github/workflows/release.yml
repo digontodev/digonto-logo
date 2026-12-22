@@ -81,8 +81,58 @@ jobs:
           name: digonto-sync-${{ matrix.os }}
           path: dist/*
 
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # the runner already has the Android SDK (ANDROID_HOME); there is no gradlew in the repo
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Sync engine for Android (official Syncthing linux-arm64, checked against its SHA-256 list)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER=$(curl -fsSL https://api.github.com/repos/syncthing/syncthing/releases/latest | grep -oP '"tag_name":\s*"v\K[0-9.]+' | head -1)
+          cd /tmp
+          curl -fsSL -o st.tar.gz "https://github.com/syncthing/syncthing/releases/download/v${VER}/syncthing-linux-arm64-v${VER}.tar.gz"
+          curl -fsSL -o sums.asc "https://github.com/syncthing/syncthing/releases/download/v${VER}/sha256sum.txt.asc"
+          grep -F "syncthing-linux-arm64-v${VER}.tar.gz" sums.asc | awk '{print $1"  st.tar.gz"}' > want.sha256
+          sha256sum -c want.sha256
+          tar xzf st.tar.gz
+          A="$GITHUB_WORKSPACE/android/app/src/main"
+          mkdir -p "$A/jniLibs/arm64-v8a" "$A/assets"
+          cp "syncthing-linux-arm64-v${VER}/syncthing" "$A/jniLibs/arm64-v8a/libsyncthing.so"
+          cp "syncthing-linux-arm64-v${VER}/LICENSE.txt" "$A/assets/syncthing-LICENSE.txt" 2>/dev/null || true
+      - name: Signing key (GitHub secrets, if there)
+        shell: bash
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > /tmp/release.jks; echo "DG_KEYSTORE=/tmp/release.jks" >> "$GITHUB_ENV"; fi
+      - name: Build the APK
+        shell: bash
+        env:
+          DG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DG_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DG_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export DG_VERSION=$(python3 -c 'import json;print(json.load(open("digonto-app.json"))["version"])')
+          cd android
+          gradle assembleRelease --no-daemon --stacktrace
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/*.apk "../dist/digonto-sync-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digonto-sync-android
+          path: dist/*
+
   release:
-    needs: build
+    needs: [build, android]
     if: startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-24.04
     steps:
@@ -110,4 +160,5 @@ jobs:
             - macOS 13 or newer: `-macos-mchip.dmg` for Apple chip Macs (M1 and newer), `-macos-intel.dmg` for Intel Macs
               First start: System Settings > Privacy & Security > Open Anyway (not signed by Apple yet).
             - Ubuntu 24.04+ / Debian 13+: `-linux.deb` (Intel/AMD), `-linux-arm64.deb` (ARM)
+            - Android 8 or newer (64-bit ARM phones): `digonto-sync-android.apk` - allow "Install unknown apps" once
           files: dist/*

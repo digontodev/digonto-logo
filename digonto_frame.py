@@ -20,11 +20,11 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QFileSystemWatcher, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
+from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
                            QRegion,
                            QPixmap, QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                               QMenu, QMenuBar, QProxyStyle, QPushButton, QSizePolicy, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
+                               QMenu, QMenuBar, QProxyStyle, QPushButton, QSizeGrip, QSizePolicy, QStatusBar, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
                                QWidget)
 
 # ------------------------------------------------------------------------------------------------ colours --
@@ -49,6 +49,9 @@ INK = "#FFFFFF"                   # text on the main (plum -> rose) buttons
 ACCENT_RGB = "216,69,106"         # accent tints: rgba(ACCENT_RGB, alpha)
 
 
+THEME_NAME = ""                   # "" = Dusk; else night / ocean / sunset (Digonto OS Settings > Appearance)
+
+
 def _theme_map():
     """Digonto OS themes (Settings > Appearance): Dusk (default), Night Sky, Ocean, Sunset. On Digonto OS the colour map
     comes from /usr/share/digonto/themes/<theme>.map; everywhere else the apps stay Dusk."""
@@ -59,6 +62,8 @@ def _theme_map():
             name = json.load(f).get("theme", "dusk")
         if name not in ("night", "ocean", "sunset"):
             return []
+        global THEME_NAME
+        THEME_NAME = name
         pairs = []
         with open(f"/usr/share/digonto/themes/{name}.map") as f:
             for line in f:
@@ -87,9 +92,162 @@ def tc(text):
 
 AMBER, AMBER_LIGHT, CORAL, PINK, SUN, NIGHT = (tc(c) for c in (AMBER, AMBER_LIGHT, CORAL, PINK, SUN, NIGHT))
 ACCENT_RGB = tc("216,69,106")
+if _TMAP:     # a Digonto OS theme: the glass of the windows takes that theme's glass colour (as the OS itself does)
+    try:
+        GLASS_RGB = tuple(int(x) for x in tc("40, 22, 64").split(","))
+    except ValueError:
+        pass
 
 MAC = sys.platform == "darwin"
 WIN = sys.platform == "win32"
+
+# ------------------------------------------------------------------------------------------- themed logos --
+# the logo colours of each Digonto OS theme (digonto-brand palette): tile night -> mid -> light, the sun in light tints
+THEME_LOGO = {"night": ("#0B1030", "#4448B0", "#8C7CF0"), "ocean": ("#0A1A3A", "#1D5FA8", "#2BB8C9"),
+              "sunset": ("#2A1430", "#D9542F", "#FFAA4A")}
+
+
+def _mix(a, b, t):
+    ca, cb = QColor(a), QColor(b)
+    return QColor(round(ca.red() + (cb.red() - ca.red()) * t), round(ca.green() + (cb.green() - ca.green()) * t),
+                  round(ca.blue() + (cb.blue() - ca.blue()) * t)).name().upper()
+
+
+def logo_map():
+    """Dusk logo colour -> this theme's colour ({} on Dusk)"""
+    if THEME_NAME not in THEME_LOGO:
+        return {}
+    night, mid, light = THEME_LOGO[THEME_NAME]
+    return {"#1D1548": night, "#7B2A74": mid, "#D8456A": light, "#FF6F8E": light,
+            "#FFB05A": _mix(light, "#FFFFFF", 0.45), "#FFE7B0": _mix(light, "#FFFFFF", 0.75),
+            "#FFF0C9": _mix(light, "#FFFFFF", 0.85)}
+
+
+def themed_svg(text):
+    for a, b in logo_map().items():
+        text = text.replace(a, b).replace(a.lower(), b)
+    return text
+
+
+def themed_icon(svg_path):
+    """the app's icon in the theme colours (None on Dusk or without the SVG)"""
+    if not logo_map() or not os.path.isfile(svg_path):
+        return None
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtSvg import QSvgRenderer
+    try:
+        with open(svg_path, encoding="utf-8") as f:
+            r = QSvgRenderer(QByteArray(themed_svg(f.read()).encode()))
+    except OSError:
+        return None
+    icon = QIcon()
+    for n in (16, 24, 32, 48, 64, 128, 256):
+        img = QImage(n, n, QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        p = QPainter(img)
+        r.render(p, QRectF(0, 0, n, n))
+        p.end()
+        icon.addPixmap(QPixmap.fromImage(img))
+    return icon
+
+
+def _work_colours():
+    """the dark work areas (lists, pages, text fields, lines) in the theme: made from its night / mid colours"""
+    if THEME_NAME not in THEME_LOGO:
+        return {}
+    night, mid, light = THEME_LOGO[THEME_NAME]
+    return {"#15102F": _mix(night, "#000000", 0.25), "#100B26": _mix(night, "#000000", 0.42),
+            "#3B2F6B": _mix(mid, night, 0.55), "#241C4A": _mix(night, mid, 0.18), "#221A3A": _mix(night, mid, 0.15),
+            "#17112A": _mix(night, "#000000", 0.2), "#3A2E52": _mix(mid, night, 0.6), "#1D1548": night,
+            "#9C8FB5": _mix(light, "#B0B0C0", 0.6), "#C9B6DA": _mix(light, "#FFFFFF", 0.7),
+            "#A99FB8": _mix(light, "#B0B0C0", 0.55), "#F3EAF7": _mix(light, "#FFFFFF", 0.93),
+            "#EDE6F4": _mix(light, "#FFFFFF", 0.9), "rgba(255,179,71": "rgba(" + ",".join(
+                str(int(light[i:i + 2], 16)) for i in (1, 3, 5))}
+
+
+def theme_colour(c):
+    """one Dusk colour (#RRGGBB) in the theme: purples and pinks move to the theme's hue, brightness stays"""
+    if THEME_NAME not in THEME_LOGO:
+        return c
+    q = QColor(c)
+    h, sat, val = q.hsvHue(), q.hsvSaturation(), q.value()
+    if h < 0 or sat < 25 or not (230 <= h <= 359 or h <= 10):
+        return c
+    t_mid = QColor(THEME_LOGO[THEME_NAME][1]).hsvHue()
+    t_light = QColor(THEME_LOGO[THEME_NAME][2]).hsvHue()
+    if min(abs(h - t_mid), abs(h - t_light)) <= 25:          # already in the theme's colours: leave it
+        return c
+    shift = t_mid - QColor("#7B2A74").hsvHue()                  # Dusk plum -> the theme's middle colour
+    return QColor.fromHsv((h + shift) % 360, sat, val).name().upper()
+
+
+def _hex_map():
+    m = {a.upper(): b for a, b in _TMAP if a.startswith("#")}
+    m.update({a.upper(): b for a, b in logo_map().items()})
+    m.update({a.upper(): b for a, b in _work_colours().items() if a.startswith("#")})
+    return m
+
+
+def theme_css(text):
+    """any style sheet / page in the Digonto OS theme colours (unchanged on Dusk): one pass, so no colour is
+    changed twice - the theme's own colour list first, every other purple / pink moves to the theme's hue"""
+    if not THEME_NAME:
+        return text
+    import re
+    for a, b in _TMAP:                                     # rgb(...) numbers of the theme list
+        if not a.startswith("#"):
+            text = text.replace(a, b)
+    for a, b in _work_colours().items():
+        if not a.startswith("#"):
+            text = text.replace(a, b)
+    hm = _hex_map()
+    done = {v.upper() for v in hm.values()}
+    return re.sub(r"#[0-9A-Fa-f]{6}\b", lambda m: hm.get(m.group(0).upper()) or (
+        m.group(0) if m.group(0).upper() in done else theme_colour(m.group(0))), text)
+
+
+if THEME_NAME:                     # the colours programs paint with themselves follow the theme too
+    SOLID, FIELD, LINE = (_work_colours().get(c, c) for c in (SOLID, FIELD, LINE))
+
+
+def banner_path():
+    """assets/digonto-banner.png, or a copy in the theme colours (made once, kept in ~/.cache/digonto)"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = os.path.join(here, "assets", "digonto-banner.png")
+    m = logo_map()
+    if not m or not os.path.isfile(src):
+        return src
+    out = os.path.join(os.path.expanduser("~/.cache/digonto"), f"banner-{THEME_NAME}-1.png")
+    if os.path.isfile(out):
+        return out
+    try:
+        img = QImage(src).convertToFormat(QImage.Format_ARGB32)
+        # the colour of every pixel follows the theme: its brightness stays, its colour moves from the Dusk
+        # colours to the theme's (dark -> night, middle -> mid, bright -> light)
+        stops = [QColor(c) for c in THEME_LOGO[THEME_NAME]] + [QColor(_mix(THEME_LOGO[THEME_NAME][2], "#FFFFFF", 0.8))]
+        lut = []
+        for v in range(256):
+            t = v / 255 * (len(stops) - 1)
+            i = min(int(t), len(stops) - 2)
+            f = t - i
+            a, b = stops[i], stops[i + 1]
+            lut.append((round(a.red() + (b.red() - a.red()) * f), round(a.green() + (b.green() - a.green()) * f),
+                        round(a.blue() + (b.blue() - a.blue()) * f)))
+        w, h = img.width(), img.height()
+        for y in range(h):
+            for x in range(w):
+                c = img.pixelColor(x, y)
+                if c.alpha() == 0 or c.hsvSaturation() < 40:          # white lines and see-through stay
+                    continue
+                v = round(0.3 * c.red() + 0.59 * c.green() + 0.11 * c.blue())
+                r, g, b = lut[v]
+                img.setPixelColor(x, y, QColor(r, g, b, c.alpha()))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        img.save(out)
+        return out
+    except Exception:                                      # noqa: BLE001 - the plain logo is fine too
+        return src
+
 
 
 # ------------------------------------------------------------------------------------- glass level (94-100) --
@@ -311,10 +469,48 @@ def dark_palette():
                       (QPalette.LinkVisited, AMBER_LIGHT), (QPalette.PlaceholderText, "#8F7AA8"),
                       (QPalette.BrightText, "#FFFFFF"), (QPalette.Light, "#4A3A7A"), (QPalette.Midlight, "#3B2F6B"),
                       (QPalette.Mid, "#2E2456"), (QPalette.Dark, "#120C2C"), (QPalette.Shadow, "#000000")):
-        p.setColor(role, QColor(col))
+        p.setColor(role, QColor(theme_css(col) if col.startswith("#") else col))
     for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-        p.setColor(QPalette.Disabled, role, QColor("#7E6F98"))
+        p.setColor(QPalette.Disabled, role, QColor(theme_colour("#7E6F98")))
     return p
+
+
+# ------------------------------------------------------------------------------------------- liquid glass --
+# buttons: "bubble" glass (a shine on the top half); scroll bars: calm clear glass; arrows: small glass buttons
+def _gq(a=1.0, tint="255,255,255", shine=True):
+    w = "255,255,255"
+    if shine:
+        fill = (f"qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba({w},{0.34 * a:.3f}), stop:0.48 rgba({w},{0.15 * a:.3f}),"
+                f" stop:0.52 rgba({tint},{0.06 * a:.3f}), stop:1 rgba({tint},{0.14 * a:.3f}))")
+        top, side = 0.75, 0.18
+    else:
+        fill = (f"qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba({tint},{0.20 * a:.3f}), stop:0.55 rgba({tint},{0.07 * a:.3f}),"
+                f" stop:1 rgba({tint},{0.11 * a:.3f}))")
+        top, side = 0.55, 0.20
+    return (f"background: {fill}; border: 1px solid rgba({w},{side:.2f}); border-top-color: rgba({w},{top:.2f});"
+            f" border-bottom-color: rgba({w},{side * 0.5:.2f});")
+
+
+def _arrow_dir():
+    """small arrow pictures for the scroll bar buttons (a style sheet can only show arrows from files)"""
+    import tempfile
+    d = os.path.join(tempfile.gettempdir(), "digonto-glass-arrows")
+    try:
+        os.makedirs(d, exist_ok=True)
+        for n, pts in {"up": "3,10 8,5 13,10", "down": "3,6 8,11 13,6", "left": "10,3 5,8 10,13",
+                       "right": "6,3 11,8 6,13"}.items():
+            f = os.path.join(d, n + ".svg")
+            if not os.path.isfile(f):
+                with open(f, "w") as fh:
+                    fh.write('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><polyline points="'
+                             + pts + '" fill="none" stroke="#F3EAF7" stroke-width="2" stroke-linecap="round"'
+                             ' stroke-linejoin="round"/></svg>')
+    except OSError:
+        pass
+    return d.replace("\\", "/")
+
+
+_ARROWS = _arrow_dir()
 
 
 THEME_QSS = f"""
@@ -331,19 +527,23 @@ QMenu::item {{ padding: 7px 26px 7px 14px; border-radius: 6px; background: trans
 QMenu::item:selected {{ background: rgba({ACCENT_RGB},0.18); color: {AMBER_LIGHT}; }}
 QMenu::item:disabled {{ color: #7E6F98; }}
 QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.10); margin: 5px 8px; }}
-QPushButton {{ background: transparent; color: {TEXT}; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
-               padding: 6px 14px; min-height: 18px; }}
-QPushButton:hover {{ background: rgba(255,255,255,0.08); }}
-QPushButton:pressed {{ background: rgba(255,255,255,0.14); }}
-QPushButton:disabled {{ color: #7E6F98; border-color: rgba(255,255,255,0.08); }}
-QPushButton:checked, QPushButton[amber="true"] {{ background: rgba({ACCENT_RGB},0.16); border-color: {AMBER}; color: {AMBER_LIGHT}; }}
-QPushButton[primary="true"] {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {PINK}, stop:1 {SUN});
-               color: {INK}; border: 1px solid {PINK}; font-weight: 700; padding: 8px 20px; }}
-QPushButton[primary="true"]:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FF86A1, stop:1 #FFC273); }}
+QPushButton {{ {_gq()} color: {TEXT}; border-radius: 14px; padding: 6px 16px; min-height: 18px; }}
+QPushButton:hover {{ {_gq(1.5)} }}
+QPushButton:pressed {{ {_gq(0.6)} }}
+QPushButton:disabled {{ {_gq(0.4)} color: #7E6F98; }}
+QPushButton:checked, QPushButton[amber="true"] {{ {_gq(1.4, ACCENT_RGB)} color: {AMBER_LIGHT}; }}
+QPushButton[primary="true"] {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.30),
+               stop:0.48 {SUN}, stop:1 {PINK}); color: {INK}; border: 1px solid rgba(255,255,255,0.30);
+               border-top-color: rgba(255,255,255,0.80); border-radius: 14px; font-weight: 700; padding: 8px 20px; }}
+QPushButton[primary="true"]:hover {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.40),
+               stop:0.48 {QColor(SUN).lighter(112).name()}, stop:1 {QColor(PINK).lighter(125).name()}); }}
 QPushButton[primary="true"]:disabled {{ background: #5A3A66; border-color: #5A3A66; color: #B9A6C9; }}
-QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 4px; color: {TEXT}; }}
-QToolButton:hover {{ background: rgba(255,255,255,0.08); }}
-QToolButton:checked {{ background: rgba({ACCENT_RGB},0.16); border-color: {AMBER}; }}
+QToolButton {{ {_gq(0.8)} border-radius: 11px; padding: 4px; color: {TEXT}; }}
+QToolButton:hover {{ {_gq(1.4)} }}
+QToolButton:pressed {{ {_gq(0.6)} }}
+QToolButton:checked {{ {_gq(1.4, ACCENT_RGB)} }}
+QToolButton[autoRaise="true"] {{ background: transparent; border: 1px solid transparent; }}
+QToolButton[autoRaise="true"]:hover {{ {_gq(1.2)} }}
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit, QDateEdit, QTimeEdit {{
                background: {FIELD}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 8px; padding: 6px 8px;
                selection-background-color: #C2395C; selection-color: white; }}
@@ -390,12 +590,21 @@ QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {
 QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {AMBER}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: white; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 22px 3px 22px 0; }}
-QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.20); min-height: 30px; border-radius: 4px; margin: 2px; }}
-QScrollBar::handle:vertical:hover {{ background: rgba(255,255,255,0.32); }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0 22px 3px 22px; }}
-QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.20); min-width: 30px; border-radius: 4px; margin: 2px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar:vertical {{ background: rgba(255,255,255,0.05); width: 14px; margin: 18px 2px 18px 0; border-radius: 6px; }}
+QScrollBar::handle:vertical {{ {_gq(1.2, shine=False)} min-height: 30px; border-radius: 5px; margin: 1px; }}
+QScrollBar::handle:vertical:hover {{ {_gq(1.8, shine=False)} }}
+QScrollBar:horizontal {{ background: rgba(255,255,255,0.05); height: 14px; margin: 0 18px 2px 18px; border-radius: 6px; }}
+QScrollBar::handle:horizontal {{ {_gq(1.2, shine=False)} min-width: 30px; border-radius: 5px; margin: 1px; }}
+QScrollBar::handle:horizontal:hover {{ {_gq(1.8, shine=False)} }}
+QScrollBar::sub-line:vertical {{ {_gq(shine=False)} subcontrol-origin: margin; subcontrol-position: top; height: 14px; width: 12px; border-radius: 7px; }}
+QScrollBar::add-line:vertical {{ {_gq(shine=False)} subcontrol-origin: margin; subcontrol-position: bottom; height: 14px; width: 12px; border-radius: 7px; }}
+QScrollBar::sub-line:horizontal {{ {_gq(shine=False)} subcontrol-origin: margin; subcontrol-position: left; width: 14px; height: 12px; border-radius: 7px; }}
+QScrollBar::add-line:horizontal {{ {_gq(shine=False)} subcontrol-origin: margin; subcontrol-position: right; width: 14px; height: 12px; border-radius: 7px; }}
+QScrollBar::sub-line:hover, QScrollBar::add-line:hover {{ {_gq(1.8, shine=False)} }}
+QScrollBar::up-arrow:vertical {{ image: url({_ARROWS}/up.svg); width: 9px; height: 9px; }}
+QScrollBar::down-arrow:vertical {{ image: url({_ARROWS}/down.svg); width: 9px; height: 9px; }}
+QScrollBar::left-arrow:horizontal {{ image: url({_ARROWS}/left.svg); width: 9px; height: 9px; }}
+QScrollBar::right-arrow:horizontal {{ image: url({_ARROWS}/right.svg); width: 9px; height: 9px; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QSplitter::handle {{ background: rgba(255,255,255,0.08); }}
 QSplitter::handle:horizontal {{ width: 1px; }}
@@ -408,6 +617,7 @@ QLabel#dgSection {{ color: #BBA6CF; font-size: 11px; font-weight: 700; letter-sp
 QLabel#dgMuted {{ color: {MUTED}; }}
 QWidget#dgSolid {{ background: {SOLID}; }}
 """
+THEME_QSS = theme_css(THEME_QSS)
 
 
 def rim_for(w, h):
@@ -489,29 +699,59 @@ class _GlassPopups(QObject):
     def eventFilter(self, obj, ev):
         t = ev.type()
         if t == QEvent.Paint:
+            # QWidget.xxx(obj), not obj.xxx(): a dialog may name its own fields "font", "size", "rect" ... (PDF's
+            # "Change text" has self.font = QComboBox()), and a failing paint here used to crash the program on macOS
             dialog = isinstance(obj, QDialog)
             rad = DIALOG_RADIUS if dialog else MENU_RADIUS
+            w, h = QWidget.width(obj), QWidget.height(obj)
             p = QPainter(obj)
-            p.setRenderHint(QPainter.Antialiasing)
-            r = QRectF(obj.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-            path = QPainterPath()
-            path.addRoundedRect(r, rad, rad)
-            p.fillPath(path, _glass_rgba(0.95 if dialog else 0.97))
-            paint_rim(p, r, rad, rim_for(obj.width(), obj.height()) if dialog else 4)
-            if dialog and obj.windowTitle():
-                f = QFont(obj.font())
-                f.setPixelSize(13)
-                f.setBold(True)
-                p.setFont(f)
-                p.setPen(QColor(255, 255, 255, 220))
-                p.drawText(QRectF(14, 4, obj.width() - 28, DIALOG_TITLE - 2), Qt.AlignCenter,
-                           p.fontMetrics().elidedText(obj.windowTitle(), Qt.ElideRight, obj.width() - 40))
-            p.end()
+            try:
+                p.setRenderHint(QPainter.Antialiasing)
+                r = QRectF(0, 0, w, h).adjusted(0.5, 0.5, -0.5, -0.5)
+                path = QPainterPath()
+                path.addRoundedRect(r, rad, rad)
+                p.fillPath(path, _glass_rgba(0.95 if dialog else 0.97))
+                paint_rim(p, r, rad, rim_for(w, h) if dialog else 4)
+                title = QWidget.windowTitle(obj) if dialog else ""
+                if title:
+                    f = QFont(QWidget.font(obj))
+                    f.setPixelSize(13)
+                    f.setBold(True)
+                    p.setFont(f)
+                    p.setPen(QColor(255, 255, 255, 220))
+                    p.drawText(QRectF(14, 4, w - 28, DIALOG_TITLE - 2), Qt.AlignCenter,
+                               p.fontMetrics().elidedText(title, Qt.ElideRight, w - 40))
+            except Exception:                                  # noqa: BLE001 - never let painting take the program down
+                pass
+            finally:
+                p.end()
         elif t == QEvent.MouseButtonPress and ev.button() == Qt.LeftButton and isinstance(obj, QDialog) \
                 and obj.windowHandle():
             obj.windowHandle().startSystemMove()           # frameless: move it by any empty spot
             return True
         return False
+
+
+class _Grip(QSizeGrip):
+    """resize corner: a small triangle of dots, like macOS"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setFixedSize(12, 12)
+        self.setCursor(Qt.SizeFDiagCursor)
+        self.setToolTip("")
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 90))
+        step, dot, n = 4.0, 2.0, 3
+        for row in range(n):                               # 1, 2, 3 dots: a triangle in the corner
+            for col in range(row + 1):
+                p.drawEllipse(QRectF(self.width() - 1 - dot - col * step,
+                                     self.height() - 1 - dot - (n - 1 - row) * step, dot, dot))
+        p.end()
 
 
 class _PopupStyle(QProxyStyle):
@@ -859,13 +1099,22 @@ class Dot(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         hover = self.underMouse()
-        c = QColor(ROSE) if self.kind == "close" else QColor(255, 255, 255, 110 if hover else 64)
+        c = QColor(ROSE) if self.kind == "close" else QColor(255, 255, 255, 120 if hover else 70)
         if self.kind == "close" and hover:
             c = QColor("#F06E96")
         cx, cy, r = self.width() / 2, self.height() / 2, 7
         p.setPen(Qt.NoPen)
         p.setBrush(c)
         p.drawEllipse(QPointF(cx, cy), r, r)
+        # glass ball: a soft shine on the top half and a thin light edge
+        shine = QLinearGradient(cx, cy - r, cx, cy)
+        shine.setColorAt(0, QColor(255, 255, 255, 150))
+        shine.setColorAt(1, QColor(255, 255, 255, 0))
+        p.setBrush(shine)
+        p.drawEllipse(QRectF(cx - r * 0.72, cy - r * 0.92, r * 1.44, r * 0.95))
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 110), 0.8))
+        p.drawEllipse(QPointF(cx, cy), r - 0.4, r - 0.4)
         if hover:
             p.setPen(QPen(QColor(NIGHT), 1.5, Qt.SolidLine, Qt.RoundCap))
             if self.kind == "min":
@@ -987,6 +1236,15 @@ class Frame(QObject):
         if rule not in (win.styleSheet() or ""):
             win.setStyleSheet(((win.styleSheet() or "") + "\n" + rule).strip())
         win.setMouseTracking(True)
+        if logo_map():                                     # Digonto OS theme: the app's icon in its colours
+            app = QApplication.instance()
+            slug = (app.desktopFileName() if app else "") or ""
+            ti = themed_icon(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", slug + ".svg"))
+            if ti is not None:
+                icon = ti
+                win.setWindowIcon(ti)
+                if app:
+                    app.setWindowIcon(ti)
         self.titlebar = TitleBar(win, name, icon if icon is not None else win.windowIcon())
         self._mb = None
         self._place = menu_place(menus_elsewhere)
@@ -1002,6 +1260,9 @@ class Frame(QObject):
             self.watch.addPath(d)
             if os.path.isfile(settings_path()):
                 self.watch.addPath(settings_path())
+        tf = os.path.join(d, "theme.json")
+        if os.path.isfile(tf):
+            self.watch.addPath(tf)
         self.watch.directoryChanged.connect(self._settings_changed)
         self.watch.fileChanged.connect(self._settings_changed)
 
@@ -1079,8 +1340,45 @@ class Frame(QObject):
     def _settings_changed(self, *_):
         if os.path.isfile(settings_path()) and settings_path() not in self.watch.files():
             self.watch.addPath(settings_path())
+        tf = os.path.join(os.path.dirname(settings_path()), "theme.json")
+        if os.path.isfile(tf) and tf not in self.watch.files():
+            self.watch.addPath(tf)
+        self._follow_theme()
         self.win.update()
         self.changed.emit()
+
+    def _follow_theme(self):
+        """Digonto OS: another theme in Settings > Appearance -> the program starts itself again in the new colours
+        (like the OS's own programs). Not while a window has unsaved changes: then the new colours come at the
+        next start, nothing is lost."""
+        if sys.platform != "linux" or getattr(self, "_restarting", False):
+            return
+        try:
+            import json
+            base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+            with open(os.path.join(base, "digonto", "theme.json")) as f:
+                name = json.load(f).get("theme", "dusk")
+        except (OSError, ValueError):
+            return
+        if (name if name in ("night", "ocean", "sunset") else "") == THEME_NAME:
+            return
+        app = QApplication.instance()
+        if app is None or any(w.isWindowModified() for w in app.topLevelWidgets() if w.isVisible()):
+            return
+        self._restarting = True
+        try:                       # exactly how this program was started (also through the Studio launcher)
+            with open("/proc/self/cmdline", "rb") as f:
+                cmd = [a.decode() for a in f.read().split(b"\0") if a]
+        except OSError:
+            return
+        try:
+            import subprocess      # the new one starts after this one is gone (programs that allow one window)
+            subprocess.Popen(["/bin/sh", "-c", 'sleep 1; exec "$@"', "sh"] + cmd, start_new_session=True,
+                             cwd=os.getcwd())
+        except OSError:
+            self._restarting = False
+            return
+        QTimer.singleShot(300, lambda: os._exit(0))
 
     def _margins(self):
         publish_glass(self.EDGE, self.RADIUS)
@@ -1118,14 +1416,18 @@ class Frame(QObject):
         if t == QEvent.WindowStateChange:
             self._margins()
             self.win.update()
+            self._place_grip()                             # no dots in full screen / maximized, back afterwards
+            QTimer.singleShot(0, self._place_grip)
             QTimer.singleShot(0, self._shape)
         elif t == QEvent.Resize:
+            self._place_grip()
             self._shape()
             if not (self.win.isMaximized() or self.win.isFullScreen()) and \
                     rim_for(self.win.width() - 2 * self.EDGE, self.win.height() - 2 * self.EDGE) != getattr(self, "rim", 0):
                 QTimer.singleShot(0, self._margins)
         elif t == QEvent.Show:
             self.menubar_setup()
+            self._place_grip()
             QTimer.singleShot(0, self._check_blur)
             QTimer.singleShot(0, self._shape)
         elif t == QEvent.MouseMove:
@@ -1138,6 +1440,25 @@ class Frame(QObject):
         elif t == QEvent.Leave:
             self._unset_cursor()
         return False
+
+    def _place_grip(self):
+        """the same dotted resize corner in every program, tucked into the round corner (bottom right)"""
+        w = self.win
+        g = getattr(self, "grip", None)
+        if g is None:
+            g = self.grip = _Grip(w)
+        for sb in w.findChildren(QStatusBar):              # one grip only: the status bar's own square one goes
+            if sb.isSizeGripEnabled():
+                sb.setSizeGripEnabled(False)
+                m = sb.contentsMargins()
+                sb.setContentsMargins(m.left(), m.top(), m.right() + 22, m.bottom())   # text stops before the dots
+        if w.isMaximized() or w.isFullScreen() or (w.windowState() & (Qt.WindowFullScreen | Qt.WindowMaximized)):
+            g.hide()
+            return
+        inset = self.EDGE + self.RADIUS // 2 + 1          # up and left from the corner, so it sits inside the curve
+        g.move(w.width() - inset - g.width(), w.height() - inset - g.height())
+        g.show()
+        g.raise_()
 
     def _shape(self):
         """a window that got no transparency from the system (it showed a black square around the glass):
@@ -1176,6 +1497,12 @@ class Frame(QObject):
         for _ in range(1 if "PySide6.QtWebEngineCore" in sys.modules else 2):     # Browser: it was once there
             p.fillPath(path, QColor(GLASS_RGB[0], GLASS_RGB[1], GLASS_RGB[2], a))
             paint_rim(p, r, rad, getattr(self, "rim", self.RIM) if m else 0)
+            if m and MAC:     # macOS draws its own shadow around what we paint: the margin stays (almost) clear,
+                # alpha 1 so the mouse still finds the resize edge (fully clear pixels let clicks through on macOS)
+                edge = QPainterPath()
+                edge.addRoundedRect(r.adjusted(-m, -m, m, m), rad + m, rad + m)
+                p.fillPath(edge.subtracted(path), QColor(0, 0, 0, 1))
+                break                                      # once is enough there
             if m:        # a soft shadow ring in the resize margin (frameless windows get none from the desktop)
                 for i in range(1, m + 1):
                     sh = QPainterPath()
@@ -1547,7 +1874,7 @@ def _dusk(css):
 
 def dark_css(css):
     """the dark look for an old light style sheet, in the Digonto Dusk colours"""
-    return _dusk(_dark_css(css))
+    return theme_css(_dusk(_dark_css(css)))                # and in the Digonto OS theme colours
 
 
 def _dark_css(css):
@@ -1830,7 +2157,7 @@ class AboutWindow(QDialog):
         right.addWidget(txt, 1)
         foot = QLabel()                          # the Digonto wordmark of the header logo (Eagle Lake + Ekushey Sharifa)
         foot.setStyleSheet("/*dg-keep*/ background:transparent;")
-        banner = QPixmap(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "digonto-banner.png"))
+        banner = QPixmap(banner_path())
         if not banner.isNull():
             word = banner.copy(int(banner.width() * 0.44), 0, int(banner.width() * 0.56), banner.height())
             word = word.scaledToHeight(84, Qt.SmoothTransformation)
@@ -1934,6 +2261,15 @@ def patch_ui(ns):
     from PySide6.QtWidgets import QApplication as _QA, QVBoxLayout as _V, QWidget as _W
     ns["light_palette"] = dark_palette
     ns["THEME_QSS"] = THEME_QSS
+
+    def _banner_pixmap(h=76):                              # the Digonto logo, in the Digonto OS theme colours
+        pm = QPixmap(banner_path())
+        if pm.isNull():
+            return None
+        pm = pm.scaledToHeight(h * 2, Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(2.0)
+        return pm
+    ns["_banner_pixmap"] = _banner_pixmap
     ns["GREEN"] = "#FF8FA3"
     if "about_dialog" in ns:
         ns["about_dialog"] = _about_from_old          # the shared About window (400 x 600, horizon)
