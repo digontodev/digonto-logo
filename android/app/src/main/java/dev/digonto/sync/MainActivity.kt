@@ -15,7 +15,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 
@@ -46,7 +48,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.pause_button).setOnClickListener {
             lifecycleScope.launch {
                 try {
-                    EngineStarter.pause(!paused, this@MainActivity)
+                    withContext(Dispatchers.IO) { EngineStarter.pause(!paused, this@MainActivity) }
                     paused = !paused
                     findViewById<Button>(R.id.pause_button).text =
                         getString(if (paused) R.string.button_resume else R.string.button_pause)
@@ -78,7 +80,7 @@ class MainActivity : AppCompatActivity() {
                 val s = SyncEngine.status(this@MainActivity)
                 draw(s)
                 if (!s.running && SyncEngine.joined()) {
-                    EngineStarter.start(this@MainActivity)   // like Restart=on-failure
+                    withContext(Dispatchers.IO) { EngineStarter.start(this@MainActivity) }   // like Restart=on-failure (network check: not on the screen thread)
                 }
                 delay(2000)
             }
