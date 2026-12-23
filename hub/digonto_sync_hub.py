@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.2.2"
+VERSION = "2.2.3"
 PANEL_PORT = 8090
 PLAIN_PORT = 8091
 ENGINE_GUI = "127.0.0.1:8389"          # not 8384: a Digonto Sync app on the same computer uses that one

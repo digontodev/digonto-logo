@@ -100,10 +100,45 @@ def parse_join(script):
     return {"id": v["SERVER_ID"], "addrs": v["SERVER_ADDRS"].split(), "lan": v["SERVER_LAN"], "vpn": v["SERVER_VPN"]}
 
 
+_SYS_CTX = None
+
+
+def system_context():
+    """an SSL context with the computer's own trusted certificates. The Python inside the Mac app has no
+    certificate list of its own ("unable to get local issuer certificate" when downloading the sync engine from
+    GitHub), so on a Mac the root certificates come from the macOS keychains. Windows and Linux: Python already
+    uses the system's list."""
+    global _SYS_CTX
+    if _SYS_CTX is not None:
+        return _SYS_CTX
+    ctx = ssl.create_default_context()
+    if MAC:
+        pem = ""
+        for kc in ("/System/Library/Keychains/SystemRootCertificates.keychain", "/Library/Keychains/System.keychain"):
+            try:
+                r = subprocess.run(["/usr/bin/security", "find-certificate", "-a", "-p", kc],
+                                   capture_output=True, text=True, timeout=20)
+                pem += r.stdout
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        if "BEGIN CERTIFICATE" in pem:
+            try:
+                ctx.load_verify_locations(cadata=pem)
+            except ssl.SSLError:
+                # one odd certificate must not spoil the rest: load them one by one
+                for block in re.findall(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", pem, re.S):
+                    try:
+                        ctx.load_verify_locations(cadata=block)
+                    except ssl.SSLError:
+                        pass
+    _SYS_CTX = ctx
+    return ctx
+
+
 def fetch(url, ca=None, timeout=6):
     ctx = None
     if url.startswith("https://"):
-        ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+        ctx = ssl.create_default_context(cafile=ca) if ca else system_context()
     req = urllib.request.Request(url, headers={"User-Agent": "DigontoSync/1"})
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
         return r.read()
