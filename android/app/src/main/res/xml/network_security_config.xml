@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- The home server uses its own CA (digonto-ca.crt), fetched over plain HTTP like the desktop app.
-         Cleartext is allowed only for local/private addresses; everything else stays HTTPS. -->
-    <base-config cleartextTrafficPermitted="false"/>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">192.168.2.100</domain>
-        <domain includeSubdomains="false">10.8.0.10</domain>
-    </domain-config>
+    <!-- The only plain-HTTP request is the first one: the home server's own CA (digonto-ca.crt), like the desktop
+         app. Home and VPN addresses differ from home to home (192.168.x.x, 10.x.x.x, 172.16-31.x.x), and Android
+         cannot allow "private addresses only", so plain HTTP is allowed; every other request is HTTPS checked with
+         that CA. -->
+    <base-config cleartextTrafficPermitted="true"/>
 </network-security-config>

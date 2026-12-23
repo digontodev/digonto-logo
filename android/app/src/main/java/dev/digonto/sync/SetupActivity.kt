@@ -47,7 +47,9 @@ class SetupActivity : AppCompatActivity() {
                     startActivity(Intent(this@SetupActivity, MainActivity::class.java))
                     finish()
                 } catch (e: Exception) {
-                    error.setText(R.string.err_could_not_join)
+                    // the real reason under the friendly line (wrong address, no answer on port 80/8090, certificate …)
+                    val why = (e.message ?: e.javaClass.simpleName).substringAfterLast("\n").trim('(', ')', ' ')
+                    error.text = getString(R.string.err_could_not_join) + if (why.isNotEmpty()) "\n\n$why" else ""
                     error.visibility = View.VISIBLE
                     button.isEnabled = true
                     button.setText(R.string.join_button)
