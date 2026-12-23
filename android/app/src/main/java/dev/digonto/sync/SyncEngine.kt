@@ -138,7 +138,7 @@ object SyncEngine {
     private val hostPattern = Regex("^[A-Za-z0-9.\\-]+$")
 
     suspend fun joinInfo(server: String, context: Context): JoinInfo = withContext(Dispatchers.IO) {
-        val hosts = if (server.isBlank()) listOf("192.168.2.100", "10.8.0.10") else listOf(server.trim())
+        val hosts = if (server.isBlank()) listOf("192.168.2.42", "192.168.2.100", "10.8.0.10") else listOf(server.trim())
         var last: Exception? = null
         for (h in hosts) {
             if (!hostPattern.matches(h)) throw EngineError("Hub address: an IP address like 192.168.1.10")
