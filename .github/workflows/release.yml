@@ -29,7 +29,7 @@ jobs:
           - os: windows-latest
           - os: windows-11-arm    # Windows on ARM (Snapdragon laptops, Windows 11 in Parallels / UTM on Apple silicon)
           - os: macos-15-intel    # Intel Macs
-          - os: macos-14          # Apple chip Macs (M1 and newer), native. macos-14: GitHub's macos-15 Apple-chip runners kept not starting (Dec 2026)
+          - os: macos-26          # Apple chip Macs (M1 and newer), native (macos-15 Apple-chip runners kept not starting in Dec 2026)
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
