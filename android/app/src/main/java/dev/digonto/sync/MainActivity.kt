@@ -31,7 +31,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         // First run: not joined yet -> ask for the home server address.
-        SyncEngine.load(this)
+        try { SyncEngine.load(this) } catch (e: Exception) { }
         if (!SyncEngine.joined()) {
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
@@ -76,13 +76,17 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
+        DigontoApp.showLastCrash(this)
         lifecycleScope.launch {
             while (true) {
-                val s = SyncEngine.status(this@MainActivity)
-                draw(s)
-                if (!s.running && SyncEngine.joined()) {
-                    withContext(Dispatchers.IO) { EngineStarter.start(this@MainActivity) }   // like Restart=on-failure (network check: not on the screen thread)
-                }
+                // one bad round (engine starting, network change) must never close the app
+                try {
+                    val s = SyncEngine.status(this@MainActivity)
+                    draw(s)
+                    if (!s.running && SyncEngine.joined()) {
+                        withContext(Dispatchers.IO) { EngineStarter.start(this@MainActivity) }   // like Restart=on-failure (network check: not on the screen thread)
+                    }
+                } catch (e: Exception) { }
                 delay(2000)
             }
         }

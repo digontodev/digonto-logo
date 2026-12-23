@@ -140,8 +140,39 @@ def fetch(url, ca=None, timeout=6):
     if url.startswith("https://"):
         ctx = ssl.create_default_context(cafile=ca) if ca else system_context()
     req = urllib.request.Request(url, headers={"User-Agent": "DigontoSync/1"})
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            return r.read()
+    except (ssl.SSLError, urllib.error.URLError) as e:
+        # Windows fills its list of root certificates only when Windows itself first needs one, so a fresh PC can
+        # miss GitHub's root and Python says "unable to get local issuer certificate". Windows' own downloader
+        # fetches the missing root by itself: use it (the engine is still checked with its SHA-256 afterwards).
+        reason = getattr(e, "reason", e)
+        if WIN and not ca and url.startswith("https://") and isinstance(reason, ssl.SSLError):
+            return _fetch_windows(url, timeout)
+        raise
+
+
+def _fetch_windows(url, timeout):
+    import tempfile
+    fd, tmp = tempfile.mkstemp(prefix="digonto-sync-")
+    os.close(fd)
+    try:
+        q = lambda s: s.replace("'", "''")      # noqa: E731
+        ps = (f"$ProgressPreference='SilentlyContinue';[Net.ServicePointManager]::SecurityProtocol='Tls12';"
+              f"Invoke-WebRequest -UseBasicParsing -UserAgent 'DigontoSync/1' -Uri '{q(url)}' -OutFile '{q(tmp)}'")
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       check=True, capture_output=True, timeout=max(timeout, 30),
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        with open(tmp, "rb") as f:
+            return f.read()
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SyncError(f"download failed: {e}")
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 def join_info(server):
