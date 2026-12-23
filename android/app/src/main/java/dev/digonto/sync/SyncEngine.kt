@@ -111,12 +111,10 @@ object SyncEngine {
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         val ks = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType())
         ks.load(null, null)
-        val ins = caFile.inputStream().buffered()
-        val factory = java.security.cert.CertificateFactory.getInstance("X.509")
-        while (true) {
-            val cert = try { factory.generateCertificate(ins) } catch (e: java.io.EOFException) { break }
-            ks.setCertificateEntry("ca-${ks.aliases().asIterator().asSequence().count()}", cert)
-        }
+        // all certificates in the file at once (reading one by one ends with "inStream is empty" on Android)
+        val certs = caFile.inputStream().buffered().use { java.security.cert.CertificateFactory.getInstance("X.509").generateCertificates(it) }
+        if (certs.isEmpty()) throw EngineError("The server sent an empty certificate.")
+        certs.forEachIndexed { i, cert -> ks.setCertificateEntry("ca-$i", cert) }
         tmf.init(ks)
         val tm = tmf.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
             ?: throw EngineError("bad CA")
