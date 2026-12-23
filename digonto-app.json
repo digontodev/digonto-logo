@@ -1,7 +1,7 @@
 {
   "slug": "digonto-sync",
   "name": "Digonto Sync",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "comment": "Your files on all your computers, kept on your own home server",
   "entry": "digonto_sync.py",
   "files": [
