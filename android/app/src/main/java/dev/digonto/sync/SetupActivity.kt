@@ -42,8 +42,16 @@ class SetupActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 try {
                     val join = SyncEngine.joinInfo(server, this@SetupActivity)
+                    // start the engine first and wait until it answers (first start makes its keys: can take a while)
+                    withContext(Dispatchers.IO) {
+                        EngineStarter.start(this@SetupActivity)
+                        var waited = 0
+                        while (!SyncEngine.running(this@SetupActivity) && waited < 90) {
+                            Thread.sleep(1000); waited++
+                            if (waited % 5 == 0) EngineStarter.ensure(this@SetupActivity)
+                        }
+                    }
                     SyncEngine.configure(join, this@SetupActivity)
-                    withContext(Dispatchers.IO) { EngineStarter.start(this@SetupActivity) }
                     startActivity(Intent(this@SetupActivity, MainActivity::class.java))
                     finish()
                 } catch (e: Exception) {
