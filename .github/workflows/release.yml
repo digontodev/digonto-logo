@@ -113,7 +113,7 @@ jobs:
       # the runner already has the Android SDK (ANDROID_HOME); there is no gradlew in the repo
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.14.3"
       - name: Sync engine for Android (official Syncthing linux-arm64, checked against its SHA-256 list)
         shell: bash
         run: |

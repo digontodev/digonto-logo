@@ -11,6 +11,7 @@ import java.io.File
 class DigontoApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(Edge)   // Android 15+: keep the screens inside the system bars
         // if the app ever stops by itself, keep the reason: it is shown (ready to copy) the next time it opens
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
