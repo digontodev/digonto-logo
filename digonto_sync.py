@@ -1,4 +1,10 @@
 """Digonto Sync - keeps the DigontoSync folder the same on this computer and your home server. PySide6 only."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import os
 import sys
 import threading
@@ -120,18 +126,18 @@ class Main(QMainWindow):
 
     def build_menu(self):
         mb = self.menuBar()
-        fm = mb.addMenu("Sync")
-        fm.addAction(QAction("Open the DigontoSync folder", self, shortcut="Ctrl+O", triggered=self.open_folder))
-        fm.addAction(QAction("Sync now", self, shortcut="F5", triggered=self.rescan))
-        fm.addAction(QAction("Pause / resume", self, shortcut="Ctrl+P", triggered=self.pause))
+        fm = mb.addMenu(_t("Sync"))
+        fm.addAction(QAction(_t("Open the DigontoSync folder"), self, shortcut="Ctrl+O", triggered=self.open_folder))
+        fm.addAction(QAction(_t("Sync now"), self, shortcut="F5", triggered=self.rescan))
+        fm.addAction(QAction(_t("Pause / resume"), self, shortcut="Ctrl+P", triggered=self.pause))
         fm.addSeparator()
-        fm.addAction(QAction("Open the Sync panel on the server", self, triggered=self.open_panel))
-        fm.addAction(QAction("Set up again …", self, triggered=lambda: self.stack.setCurrentIndex(0)))
-        fm.addAction(QAction("Stop syncing on this computer …", self, triggered=self.leave))
+        fm.addAction(QAction(_t("Open the Sync panel on the server"), self, triggered=self.open_panel))
+        fm.addAction(QAction(_t("Set up again …"), self, triggered=lambda: self.stack.setCurrentIndex(0)))
+        fm.addAction(QAction(_t("Stop syncing on this computer …"), self, triggered=self.leave))
         fm.addSeparator()
-        fm.addAction(QAction("Exit", self, shortcut="Ctrl+Q", triggered=self.close))
-        hm = mb.addMenu("Help")
-        hm.addAction(QAction("About Digonto Sync", self, triggered=self.about))
+        fm.addAction(QAction(_t("Exit"), self, shortcut="Ctrl+Q", triggered=self.close))
+        hm = mb.addMenu(_t("Help"))
+        hm.addAction(QAction(_t("About Digonto Sync"), self, triggered=self.about))
 
     def card(self):
         f = QFrame(objectName="card")
@@ -149,7 +155,7 @@ class Main(QMainWindow):
         pic = QLabel(alignment=Qt.AlignCenter)
         pic.setPixmap(badge("off", 104))
         v.addWidget(pic)
-        v.addWidget(QLabel("Keep your files on all your computers", objectName="big", alignment=Qt.AlignCenter))
+        v.addWidget(QLabel(_t("Keep your files on all your computers"), objectName="big", alignment=Qt.AlignCenter))
         v.addWidget(QLabel("One folder, DigontoSync, stays the same on this computer and your home server – and through "
                            "the server on all your other computers. Your files never go to anyone else's cloud.",
                            objectName="sub", wordWrap=True, alignment=Qt.AlignCenter))
@@ -159,7 +165,7 @@ class Main(QMainWindow):
         s = core.settings()
         self.f_server = QLineEdit(s.get("server", ""), placeholderText="your hub: its home address (e.g. 192.168.1.10) or VPN address")
         self.f_folder = QLineEdit(s.get("folder", ""))
-        pick = QPushButton("Choose …", objectName="dgPlain")
+        pick = QPushButton(_t("Choose …"), objectName="dgPlain")
         pick.clicked.connect(self.pick_folder)
         fr = QHBoxLayout()
         fr.addWidget(self.f_folder, 1)
@@ -170,7 +176,7 @@ class Main(QMainWindow):
         row = QHBoxLayout()
         self.progress = QLabel(objectName="sub", wordWrap=True)
         row.addWidget(self.progress, 1)
-        self.go_btn = QPushButton("Connect this computer", objectName="big")
+        self.go_btn = QPushButton(_t("Connect this computer"), objectName="big")
         self.go_btn.clicked.connect(self.join)
         row.addWidget(self.go_btn)
         cv.addLayout(row)
@@ -179,14 +185,14 @@ class Main(QMainWindow):
                       "on your server.", objectName="sub", wordWrap=True, alignment=Qt.AlignCenter)
         v.addWidget(hint)
         if not core.engine() and not (core.WIN or core.MAC):
-            warn = QLabel("⚠ The sync engine is missing: sudo apt install syncthing", alignment=Qt.AlignCenter)
+            warn = QLabel(_t("⚠ The sync engine is missing: sudo apt install syncthing"), alignment=Qt.AlignCenter)
             warn.setStyleSheet("color:#B45309; font-weight:600;")
             v.addWidget(warn)
         v.addStretch(1)
         return w
 
     def pick_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Folder to keep in sync", self.f_folder.text() or os.path.expanduser("~"))
+        d = QFileDialog.getExistingDirectory(self, _t("Folder to keep in sync"), self.f_folder.text() or os.path.expanduser("~"))
         if d:
             self.f_folder.setText(d)
 
@@ -227,18 +233,18 @@ class Main(QMainWindow):
         col.addWidget(self.subt)
         col.addStretch(1)
         top.addLayout(col, 1)
-        ob = QPushButton("Open folder", objectName="big")
+        ob = QPushButton(_t("Open folder"), objectName="big")
         ob.clicked.connect(self.open_folder)
         top.addWidget(ob, 0, Qt.AlignVCenter)
         cv.addLayout(top)
         self.bar = QProgressBar(textVisible=False, maximum=100)
         cv.addWidget(self.bar)
         btns = QHBoxLayout()
-        self.b_pause = QPushButton("Pause", objectName="dgPlain")
+        self.b_pause = QPushButton(_t("Pause"), objectName="dgPlain")
         self.b_pause.clicked.connect(self.pause)
-        b_now = QPushButton("Sync now", objectName="dgPlain")
+        b_now = QPushButton(_t("Sync now"), objectName="dgPlain")
         b_now.clicked.connect(self.rescan)
-        self.b_panel = QPushButton("Approve on the server …", objectName="dgPlain")
+        self.b_panel = QPushButton(_t("Approve on the server …"), objectName="dgPlain")
         self.b_panel.clicked.connect(self.open_panel)
         for b in (self.b_pause, b_now, self.b_panel):
             btns.addWidget(b)
@@ -247,22 +253,22 @@ class Main(QMainWindow):
         v.addWidget(f)
 
         f2, c2 = self.card()
-        c2.addWidget(QLabel("THIS COMPUTER", objectName="sec"))
+        c2.addWidget(QLabel(_t("THIS COMPUTER"), objectName="sec"))
         form = QFormLayout()
         form.setHorizontalSpacing(18)
         self.v_folder, self.v_size, self.v_conn, self.v_id = (QLabel(objectName="val") for _ in range(4))
         for x in (self.v_folder, self.v_id):
             x.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.v_id.setWordWrap(True)
-        form.addRow(QLabel("Folder", objectName="sub"), self.v_folder)
-        form.addRow(QLabel("In it", objectName="sub"), self.v_size)
-        form.addRow(QLabel("Your hub", objectName="sub"), self.v_conn)
-        form.addRow(QLabel("Device ID", objectName="sub"), self.v_id)
+        form.addRow(QLabel(_t("Folder"), objectName="sub"), self.v_folder)
+        form.addRow(QLabel(_t("In it"), objectName="sub"), self.v_size)
+        form.addRow(QLabel(_t("Your hub"), objectName="sub"), self.v_conn)
+        form.addRow(QLabel(_t("Device ID"), objectName="sub"), self.v_id)
         c2.addLayout(form)
         v.addWidget(f2)
 
         f3, c3 = self.card()
-        c3.addWidget(QLabel("LATEST CHANGES", objectName="sec"))
+        c3.addWidget(QLabel(_t("LATEST CHANGES"), objectName="sec"))
         self.tab = QTableWidget(0, 3)
         self.tab.setHorizontalHeaderLabels(["When", "File", "Where"])
         self.tab.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -320,7 +326,7 @@ class Main(QMainWindow):
         self.subt.setText(sub)
         self.bar.setValue(min(s.get("pct", 0), s.get("server_pct") or 100) if s.get("connected") else 0)
         self.bar.setVisible(kind == "busy")
-        self.b_pause.setText("Resume" if s.get("paused") else "Pause")
+        self.b_pause.setText(_t("Resume") if s.get("paused") else "Pause")
         self.b_panel.setVisible(not s.get("connected"))
         self.v_folder.setText(s.get("folder", ""))
         self.v_size.setText(f"{s.get('files', 0)} file{'' if s.get('files') == 1 else 's'}, {human(s.get('bytes', 0))}" if s.get("running") else "–")
