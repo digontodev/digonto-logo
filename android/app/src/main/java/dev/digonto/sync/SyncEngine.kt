@@ -180,7 +180,17 @@ object SyncEngine {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use { BufferedReader(InputStreamReader(it)).readText() } ?: ""
             if (code !in 200..299) throw EngineError("engine: $code ${text.take(200)}")
-            return if (text.startsWith("{") || text.startsWith("[")) JSONObject(text) else JSONObject().apply { put("raw", text) }
+            val t = text.trim()
+            // some answers are a list (devices, events): handed back as {"items": [...]}
+            return try {
+                when {
+                    t.startsWith("{") -> JSONObject(t)
+                    t.startsWith("[") -> JSONObject().put("items", JSONArray(t))
+                    else -> JSONObject().apply { put("raw", t) }
+                }
+            } catch (e: org.json.JSONException) {
+                throw EngineError("engine: unreadable answer for $path")
+            }
         } catch (e: java.io.IOException) {
             throw EngineError("engine not running (${e.message})")
         } finally {
@@ -223,7 +233,7 @@ object SyncEngine {
             put("dynamic")
         }
         try {
-            val devices = api("GET", "/rest/config/devices", key = key).optJSONArray("devices") ?: JSONArray()
+            val devices = api("GET", "/rest/config/devices", key = key).optJSONArray("items") ?: JSONArray()
             for (i in 0 until devices.length()) {
                 val d = devices.getJSONObject(i)
                 if (d.optString("name") == SERVER_NAME && d.optString("deviceID") != join.id)
@@ -317,7 +327,7 @@ object SyncEngine {
     suspend fun recent(context: Context, limit: Int = 15): List<Triple<String, String, String>> = withContext(Dispatchers.IO) {
         try {
             val ev = api("GET", "/rest/events/disk?since=0&limit=60&timeout=0", key = apiKey(context, false))
-                .optJSONArray("events") ?: JSONArray()
+                .optJSONArray("items") ?: JSONArray()
             val out = mutableListOf<Triple<String, String, String>>()
             for (i in ev.length() - 1 downTo 0) {
                 val e = ev.getJSONObject(i)
