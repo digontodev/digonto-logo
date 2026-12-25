@@ -34,12 +34,12 @@ class DigontoApp : Application() {
             f.delete()
             if (text.isBlank()) return
             AlertDialog.Builder(a)
-                .setTitle("Digonto Sync stopped last time")
-                .setMessage("Copy this and send it to Digonto, so it can be fixed:\n\n" + text.take(1500))
-                .setPositiveButton("Copy") { _, _ ->
+                .setTitle(tr("Digonto Sync stopped last time"))
+                .setMessage(tr("Copy this and send it to Digonto, so it can be fixed:\n\n") + text.take(1500))
+                .setPositiveButton(tr("Copy")) { _, _ ->
                     (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Digonto Sync", text))
                 }
-                .setNegativeButton("Close", null)
+                .setNegativeButton(tr("Close"), null)
                 .show()
         }
     }

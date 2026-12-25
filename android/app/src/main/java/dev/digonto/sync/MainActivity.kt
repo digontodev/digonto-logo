@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         setContentView(R.layout.activity_main)
-        if (savedInstanceState == null) Splash.show(this, "Digonto Sync")
+        if (savedInstanceState == null) Splash.show(this, tr("Digonto Sync"))
 
         findViewById<RecyclerView>(R.id.recent_list).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
