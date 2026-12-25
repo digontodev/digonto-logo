@@ -18,7 +18,7 @@ class SetupActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_setup)
         DigontoApp.showLastCrash(this)
-        if (savedInstanceState == null) Splash.show(this, "Digonto Sync")
+        if (savedInstanceState == null) Splash.show(this, tr("Digonto Sync"))
 
         val input = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.server_input)
         val error = findViewById<TextView>(R.id.join_error)
