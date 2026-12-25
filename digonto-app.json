@@ -1,7 +1,7 @@
 {
   "slug": "digonto-sync",
   "name": "Digonto Sync",
-  "version": "2.2.10",
+  "version": "2.2.11",
   "comment": "Your files on all your computers, kept on your own home server",
   "entry": "digonto_sync.py",
   "files": [
@@ -11,7 +11,9 @@
     "synckit",
     "assets",
     "requirements.txt",
-    "README.txt"
+    "README.txt",
+    "digonto_i18n.py",
+    "i18n"
   ],
   "requirements": "requirements.txt",
   "check": "import PySide6.QtWidgets; import synckit.core",
